@@ -183,7 +183,7 @@ impl Checker {
         } else if !ceiling.runtimes.contains(&facts.runtime) {
             self.widening(
                 "runtime.provider",
-                format!("runtime {:?} is not permitted", facts.runtime),
+                format!("runtime `{}` is not permitted", facts.runtime.code()),
             );
         }
         if let Some(runtime) = &configuration.runtime
@@ -1104,6 +1104,19 @@ credential_services:
                 .iter()
                 .any(|violation| violation.kind == ViolationKind::Unsupported)
         );
+    }
+
+    #[test]
+    fn substrate_kinds_never_admit_a_host_runtime() {
+        let text = PROFILE.replace("[apple, kata]", "[substrate-gvisor, substrate-microvm]");
+        let profile = GovernanceProfile::parse(text.as_bytes()).expect("profile");
+        for runtime in [RuntimeKind::Apple, RuntimeKind::Kata] {
+            let facts = SessionFacts { runtime, ..facts() };
+            assert_eq!(
+                paths(&check(&profile, &configuration(), &facts)),
+                ["runtime.provider"]
+            );
+        }
     }
 
     #[test]

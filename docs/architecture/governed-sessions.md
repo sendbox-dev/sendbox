@@ -181,6 +181,23 @@ Omitted ceiling sections take their most restrictive value. Unknown fields are
 rejected. An omitted `exceptions` section permits no exceptions; see
 [exceptions](#exceptions).
 
+### Runtime kinds
+
+| Kind | Sandbox | Checked by |
+|---|---|---|
+| `apple` | Apple Containerization VM | SendBox host |
+| `kata` | Kata Containers VM | SendBox host |
+| `hyperlight` | Hyperlight micro-VM; accepted in a profile, but a governed session cannot use it | SendBox host |
+| `substrate-gvisor` | [Agent Substrate](https://github.com/agent-substrate/substrate) actor in gVisor | [sendbox-fleet](https://github.com/sendbox-dev/sendbox-fleet) Substrate adapter |
+| `substrate-microvm` | Agent Substrate actor in a Cloud Hypervisor microVM | sendbox-fleet Substrate adapter |
+
+gVisor's user-space kernel and a microVM's guest kernel are different isolation
+boundaries, so a profile permits each one separately. SendBox does not run
+Substrate actors itself. A host or fleet built before the Substrate kinds
+existed rejects a profile that names one; upgrade them before publishing it.
+Bindings, grants, and their digests are unchanged, so the contract version is
+too.
+
 ### Signing workflow
 
 ```bash
@@ -214,7 +231,7 @@ Composition is a subset check over expanded capabilities, never a merge:
 
 | Dimension | Rule |
 |---|---|
-| Runtime | Must be listed. Hyperlight is always rejected because it has no persistent guest boundary. Project-selected Kata executables, handlers, or configuration are rejected. |
+| Runtime | Must be listed. Hyperlight is always rejected because it has no persistent guest boundary. Project-selected Kata executables, handlers, or configuration are rejected. `substrate-gvisor` and `substrate-microvm` never admit a SendBox host session; see [runtime kinds](#runtime-kinds). |
 | Image, workspace, resources | Image digest in `images`, workspace under a `workspace_roots` entry, resources at most the maximums, when configured. |
 | Commands | `allow` default requires an `allow` ceiling. Each exact rule must be matched by a ceiling rule with the runtime's own argv and basename semantics; a wildcard rule must equal a ceiling rule. |
 | Domains | `allow` default requires an `allow` ceiling. Exact names need a covering pattern; `*.x` needs `*.x` or a broader `*.y`. Entries already blocked are ignored. |
