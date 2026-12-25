@@ -5,13 +5,11 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/guest-bpf-spike.yaml"
-      - "docs/guest-bpf-spike.md"
       - "spikes/guest-bpf/**"
   pull_request:
     branches: [main]
     paths:
       - ".github/workflows/guest-bpf-spike.yaml"
-      - "docs/guest-bpf-spike.md"
       - "spikes/guest-bpf/**"
 
 permissions:

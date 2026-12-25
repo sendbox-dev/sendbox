@@ -5,13 +5,11 @@ on:
     branches: [main]
     paths:
       - "spikes/exec-broker/**"
-      - "docs/exec-broker-phase-1.md"
       - ".github/workflows/exec-broker-spike.yaml"
   pull_request:
     branches: [main]
     paths:
       - "spikes/exec-broker/**"
-      - "docs/exec-broker-phase-1.md"
       - ".github/workflows/exec-broker-spike.yaml"
 
 permissions:

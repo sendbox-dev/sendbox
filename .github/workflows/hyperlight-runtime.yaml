@@ -11,8 +11,6 @@ on:
       - "crates/sendbox-runtime/**"
       - "crates/sendbox-runtime-hyperlight/**"
       - "guest/sendbox-guest/**"
-      - "docs/hyperlight.md"
-      - "docs/qualification.md"
       - "Tests/qualification/**"
   pull_request:
     branches: [main]
@@ -24,8 +22,6 @@ on:
       - "crates/sendbox-runtime/**"
       - "crates/sendbox-runtime-hyperlight/**"
       - "guest/sendbox-guest/**"
-      - "docs/hyperlight.md"
-      - "docs/qualification.md"
       - "Tests/qualification/**"
   workflow_dispatch:
     inputs:

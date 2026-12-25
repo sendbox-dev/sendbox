@@ -5,13 +5,11 @@ on:
     branches: [main]
     paths:
       - "spikes/apple-container-adapter/**"
-      - "docs/apple-container-adapter-spike.md"
       - ".github/workflows/apple-container-adapter-spike.yaml"
   pull_request:
     branches: [main]
     paths:
       - "spikes/apple-container-adapter/**"
-      - "docs/apple-container-adapter-spike.md"
       - ".github/workflows/apple-container-adapter-spike.yaml"
 
 permissions:
