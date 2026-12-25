@@ -11,7 +11,6 @@ on:
       - "rustfmt.toml"
       - "crates/sendbox-core/**"
       - "crates/sendbox-protocol/**"
-      - "docs/architecture/guest-supervisor.md"
       - "guest/sendbox-guest/**"
   pull_request:
     branches: [main]
@@ -23,7 +22,6 @@ on:
       - "rustfmt.toml"
       - "crates/sendbox-core/**"
       - "crates/sendbox-protocol/**"
-      - "docs/architecture/guest-supervisor.md"
       - "guest/sendbox-guest/**"
 
 permissions:

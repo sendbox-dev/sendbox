@@ -6,7 +6,6 @@ on:
     paths:
       - "tools/sendbox-qualification/**"
       - "Tests/qualification/**"
-      - "docs/qualification.md"
       - "crates/**"
       - "guest/**"
       - "packaging/release/**"
@@ -20,7 +19,6 @@ on:
     paths:
       - "tools/sendbox-qualification/**"
       - "Tests/qualification/**"
-      - "docs/qualification.md"
       - "crates/**"
       - "guest/**"
       - "packaging/release/**"

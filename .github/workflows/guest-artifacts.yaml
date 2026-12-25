@@ -20,7 +20,6 @@ on:
       - "packaging/release/**"
       - "scripts/qualify-setup-release.sh"
       - "setup.sh"
-      - "docs/architecture/guest-artifact-bundles.md"
   pull_request:
     branches: [main]
     paths:
@@ -40,7 +39,6 @@ on:
       - "packaging/release/**"
       - "scripts/qualify-setup-release.sh"
       - "setup.sh"
-      - "docs/architecture/guest-artifact-bundles.md"
   workflow_dispatch:
 
 permissions:

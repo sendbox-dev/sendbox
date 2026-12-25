@@ -17,13 +17,13 @@ RUN apk add --no-cache \
         g++=15.2.0-r2 \
         gperf=3.3-r0 \
         libbpf-dev=1.6.2-r0 \
-        libcrypto3=3.5.9-r1 \
-        libssl3=3.5.9-r1 \
+        libcrypto3=3.5.10-r0 \
+        libssl3=3.5.10-r0 \
         linux-headers=6.16.12-r0 \
         llvm21=21.1.2-r1 \
         make=4.4.1-r3 \
         musl-dev=1.2.5-r24 \
-        openssl-dev=3.5.9-r1 \
+        openssl-dev=3.5.10-r0 \
         pkgconf=2.5.1-r0 \
         tar=1.35-r4 \
         zlib=1.4-r0 \

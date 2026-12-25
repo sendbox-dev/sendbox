@@ -5,13 +5,11 @@ on:
     branches: [main]
     paths:
       - "spikes/egress-enforcement/**"
-      - "docs/egress-enforcement-spike.md"
       - ".github/workflows/egress-enforcement-spike.yaml"
   pull_request:
     branches: [main]
     paths:
       - "spikes/egress-enforcement/**"
-      - "docs/egress-enforcement-spike.md"
       - ".github/workflows/egress-enforcement-spike.yaml"
 
 permissions:
