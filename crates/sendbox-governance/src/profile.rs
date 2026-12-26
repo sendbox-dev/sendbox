@@ -86,6 +86,28 @@ pub enum RuntimeKind {
     Apple,
     Kata,
     Hyperlight,
+    /// Agent Substrate actor in a gVisor sandbox. SendBox hosts never resolve
+    /// a session to a Substrate kind; a governance service's Substrate
+    /// integration checks it.
+    #[serde(rename = "substrate-gvisor")]
+    SubstrateGvisor,
+    /// Agent Substrate actor in a Cloud Hypervisor microVM.
+    #[serde(rename = "substrate-microvm")]
+    SubstrateMicrovm,
+}
+
+impl RuntimeKind {
+    /// The name used in profiles.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Apple => "apple",
+            Self::Kata => "kata",
+            Self::Hyperlight => "hyperlight",
+            Self::SubstrateGvisor => "substrate-gvisor",
+            Self::SubstrateMicrovm => "substrate-microvm",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -963,6 +985,29 @@ credential_services:
         let reference = profile.reference(MINIMAL.as_bytes());
         assert_eq!(reference.revision, 3);
         assert_eq!(reference.sha256, Sha256Digest::of(MINIMAL.as_bytes()));
+    }
+
+    #[test]
+    fn every_runtime_kind_parses_by_its_code() {
+        for kind in [
+            RuntimeKind::Apple,
+            RuntimeKind::Kata,
+            RuntimeKind::Hyperlight,
+            RuntimeKind::SubstrateGvisor,
+            RuntimeKind::SubstrateMicrovm,
+        ] {
+            let text = MINIMAL.replace("[apple, kata]", &format!("[{}]", kind.code()));
+            let runtimes =
+                GovernanceProfile::parse(text.as_bytes()).map(|profile| profile.ceiling.runtimes);
+            assert_eq!(runtimes, Ok(vec![kind]));
+        }
+        for unknown in ["substrate", "gvisor", "substrategvisor"] {
+            let text = MINIMAL.replace("[apple, kata]", &format!("[{unknown}]"));
+            assert!(
+                GovernanceProfile::parse(text.as_bytes()).is_err(),
+                "{unknown}"
+            );
+        }
     }
 
     #[test]
