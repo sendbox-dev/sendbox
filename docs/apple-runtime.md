@@ -170,6 +170,55 @@ export SENDBOX_APPLE_CONTAINER_EXECUTABLE=/usr/local/bin/container
 cargo test -p sendbox-runtime-apple --test live -- --nocapture
 ```
 
+To run it by hand on an Apple Silicon Mac, let the setup script verify and
+install the signed guest bundle and Apple `container` 1.7.1. It replaces any
+other `container` version in `/usr/local`, so check that nothing else needs it;
+`--check` only downloads and verifies. It needs `gh`, and asks for an
+administrator password only if something has to be installed:
+
+```bash
+./scripts/setup-apple-live.sh
+```
+
+Then, from a clean checkout of the revision to qualify and with no container
+service running, start the service with a temporary data folder. Existing
+containers and images stay untouched:
+
+```bash
+C=/usr/local/bin/container
+DATA="$(mktemp -d)"
+"$C" system start --app-root "$DATA" --enable-kernel-install
+
+mkdir "$DATA/live-image"
+cat > "$DATA/live-image/Dockerfile" <<'EOF'
+FROM alpine@sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8
+RUN apk add --no-cache nftables \
+    && cp /bin/busybox /bin/sh.sendbox \
+    && mv -f /bin/sh.sendbox /bin/sh
+EOF
+"$C" build --no-cache --tag sendbox-live:local "$DATA/live-image"
+DIGEST="$("$C" image inspect sendbox-live:local |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["configuration"]["descriptor"]["digest"])')"
+"$C" image tag sendbox-live:local "sendbox-live@$DIGEST"
+
+GUEST_DIR=/opt/sendbox/0.2.9/guest/aarch64
+SENDBOX_APPLE_CONTAINER_LIVE=1 \
+SENDBOX_APPLE_CONTAINER_BUNDLE="$GUEST_DIR/bundle" \
+SENDBOX_APPLE_CONTAINER_PUBLIC_KEY="$GUEST_DIR/release-public.key" \
+SENDBOX_APPLE_CONTAINER_TRUST_ROOT_ID=external-release-root \
+SENDBOX_APPLE_CONTAINER_MIN_RELEASE_SEQUENCE=14 \
+SENDBOX_APPLE_CONTAINER_LIVE_IMAGE="sendbox-live@$DIGEST" \
+SENDBOX_APPLE_CONTAINER_EXECUTABLE="$C" \
+  cargo +1.93.1 test --locked -p sendbox-runtime-apple --test live -- --nocapture
+
+"$C" list --all   # only "buildkit" may be left
+"$C" system stop
+rm -rf "${DATA:?}"
+```
+
+The guest version must match the host crates in the checkout, and the release
+sequence is the one in the bundle's `manifest.json`.
+
 In GitHub Actions the live gate never runs for pull requests or pushes. With the
 repository variable `SENDBOX_APPLE_CONTAINER_LIVE=1` and a prepared self-hosted
 Mac online, start it by hand on `main`:
