@@ -170,6 +170,19 @@ export SENDBOX_APPLE_CONTAINER_EXECUTABLE=/usr/local/bin/container
 cargo test -p sendbox-runtime-apple --test live -- --nocapture
 ```
 
+In GitHub Actions the live gate never runs for pull requests or pushes. With the
+repository variable `SENDBOX_APPLE_CONTAINER_LIVE=1` and a prepared self-hosted
+Mac online, start it by hand on `main`:
+
+```bash
+gh workflow run apple-runtime.yaml --repo sendbox-dev/sendbox --ref main
+```
+
+Started from another ref, or without the variable, the live job is skipped; a
+skipped run is not qualification evidence. These conditions schedule the job,
+they are not a security boundary: a pull request can edit the workflow, so the
+runner itself must refuse untrusted events and refs.
+
 When `SENDBOX_APPLE_CONTAINER_LIVE=1`, missing configuration, a stopped service,
 transport failure, authentication failure, or cleanup failure fails the test;
 it is not converted to a skip. The image must already exist locally at its exact

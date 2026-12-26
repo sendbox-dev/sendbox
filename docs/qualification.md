@@ -140,8 +140,9 @@ fixture.
 The vendor gate is opt-in only because GitHub-hosted runners do not provide an
 already registered Apple container service or repository trust artifacts. When
 the repository variable `SENDBOX_APPLE_CONTAINER_LIVE=1` configures the
-prepared self-hosted runner, `.github/workflows/apple-runtime.yaml` runs the
-live test without a skip path. The test verifies the pre-existing service,
+prepared self-hosted runner, a manual run of
+`.github/workflows/apple-runtime.yaml` on `main` runs the live test without a
+skip path. Pull requests and pushes never start it. The test verifies the pre-existing service,
 creates unique container and guest socket identities, authenticates through the
 official CLI stdio relay, and performs targeted cleanup. It never registers,
 starts, stops, or unregisters the Apple service.
