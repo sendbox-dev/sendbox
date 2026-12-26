@@ -231,6 +231,18 @@ After CI passes, scripts/release.sh merges this PR and tags its merged main comm
         done
         [[ "$CHECK_COUNT" -gt 0 ]] || fail "no PR checks appeared within 10 minutes; the PR is left open"
         gh pr checks "$PR_URL" --repo "$REPOSITORY" --watch --fail-fast --interval 10
+        # gh exits 0 when checks were cancelled, for example because no runner was available.
+        CHECKS="$(gh pr checks "$PR_URL" --repo "$REPOSITORY" --json bucket,workflow,name \
+            --jq '.[] | [.bucket, "\(.workflow) / \(.name)"] | @tsv')"
+        BLOCKING=""
+        while IFS=$'\t' read -r BUCKET CHECK; do
+            case "$BUCKET" in
+                pass | skipping) ;;
+                *) BLOCKING+="${BLOCKING:+, }$CHECK ($BUCKET)" ;;
+            esac
+        done <<<"$CHECKS"
+        [[ -z "$BLOCKING" ]] \
+            || fail "PR checks did not pass: $BLOCKING; rerun them on $PR_URL before resuming"
         CHECKED_HEAD="$(gh pr view "$PR_URL" --repo "$REPOSITORY" --json headRefOid --jq '.headRefOid')"
         [[ "$CHECKED_HEAD" == "$HEAD_COMMIT" ]] || fail "PR head changed while waiting for CI; refusing to merge"
         gh pr merge "$PR_URL" --repo "$REPOSITORY" --squash --match-head-commit "$HEAD_COMMIT"

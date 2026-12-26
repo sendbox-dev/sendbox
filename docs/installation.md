@@ -275,11 +275,14 @@ updates `[workspace.package].version` and the CLI version assertion, and
 refreshes every committed Cargo lockfile, including standalone fuzz, spike,
 and qualification workspaces. Unrelated dependencies are not upgraded.
 
-It then opens a version-bump PR, waits for CI checks to pass, and merges without
-bypassing branch protections. An annotated tag is pushed at the PR's merged
-`main` commit, after verifying that its Cargo version matches the tag. The
-invoking checkout stays on `main` at its startup pull, while the original
-feature branch is unchanged and version edits remain in the isolated worktree.
+It then opens a version-bump PR, waits for CI checks to pass, and merges
+without bypassing branch protections. A cancelled check blocks the merge like a
+failed one, including a job GitHub cancelled because no runner was available.
+Rerun the check on the PR, then run the script again to resume. An annotated
+tag is pushed at the PR's merged `main` commit, after verifying that its Cargo
+version matches the tag. The invoking checkout stays on `main` at its startup
+pull, while the original feature branch is unchanged and version edits remain
+in the isolated worktree.
 
 The script watches the [Release workflow](https://github.com/sendbox-dev/sendbox/actions/workflows/release.yaml),
 which publishes GitHub assets and GHCR artifacts, including macOS installers,
