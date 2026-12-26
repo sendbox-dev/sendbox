@@ -75,6 +75,14 @@ case "$1 $2" in
             printf 'Mock CI failed\n' >&2
             exit 1
         fi
+        # Like gh, --watch exits 0 when a check was cancelled.
+        if [[ " $* " == *" --json "* ]]; then
+            printf 'pass\tCI / Linux tests\n'
+            printf 'skipping\tCI / Live gate\n'
+            if [[ "$RELEASE_TEST_SCENARIO" == cancelled_check ]]; then
+                printf 'cancel\tCI / macOS tests\n'
+            fi
+        fi
         ;;
     "pr merge")
         head="$(git -C "$RELEASE_TEST_ORIGIN" rev-parse release/v0.2.0)"
@@ -649,6 +657,22 @@ fn refuses_to_merge_when_ci_fails_or_never_starts_or_the_head_changes() {
         repository.assert_no_tag();
         assert_eq!(fs::read_dir(&repository.temporary).unwrap().count(), 0);
     }
+}
+
+#[test]
+fn refuses_to_merge_a_cancelled_check_and_resumes_once_it_passes() {
+    let repository = ReleaseRepository::new();
+    let result = repository.run(&["0.2.0"], "cancelled_check");
+    repository.assert_failed(&result, "CI / macOS tests (cancel)");
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(!stderr.contains("Linux tests") && !stderr.contains("Live gate"));
+    assert!(!repository.trace().contains("gh pr merge"));
+    repository.assert_no_tag();
+
+    repository.assert_succeeded(&repository.run(&["0.2.0"], "success"));
+    let trace = repository.trace();
+    assert_eq!(trace.matches("gh pr create").count(), 1);
+    assert_eq!(trace.matches("gh pr merge").count(), 1);
 }
 
 #[test]
