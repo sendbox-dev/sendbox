@@ -461,12 +461,15 @@ Provider keys were invalid on purpose, so the providers answered `401`.
 
 | Component | Version |
 |---|---|
+| Apple `container` | 1.7.1 on macOS 27.2, Apple silicon |
 | Kata Containers (Go runtime, QEMU) | 4.5.0 |
 | containerd / nerdctl | 2.4.4 / 2.4.5 |
-| Host | Ubuntu 26.04 arm64, nested KVM on Apple silicon |
+| Kata host | Ubuntu 26.04 arm64, nested KVM on Apple silicon |
 | Clients | Anthropic and OpenAI Python SDKs on Python 3.13 |
 
-| Check on Kata | Result |
+Both runtimes gave the same result for every check:
+
+| Check | Result |
 |---|---|
 | Request to each provider through the relay | Reached the provider, `401` |
 | Direct egress to the provider hosts | Blocked through the proxy, by DNS and by raw IP |
@@ -478,14 +481,21 @@ Provider keys were invalid on purpose, so the providers answered `401`.
 | Approved exception | Lifted domain reachable, provider hosts still blocked |
 | Exception expired mid-session | Session stopped, `governance.exception.expired` in the session audit |
 | Session after the exception expired | Domain blocked again |
-| Cancellation | Grants revoked as `session_cancelled`, workspace rolled back |
+| Cancellation | Grants revoked as `session_cancelled` |
 | Search for the key values | None in session state, workspace, logs, container state or the fleet database |
 
-An expired exception ends the session on the fleet as `cancelled`. The fleet
-audit has no separate denial record for it.
+How the fleet audit shows denials:
 
-Not yet qualified: the Apple runtime, successful and streamed provider
-responses, and a stream cancelled in flight.
+- The host refuses a forbidden path or method itself. The fleet records it as a
+  failed `request.outcome` with the reason.
+- The host stops a session when its exception expires, so the fleet records
+  `session.ended` as `cancelled`. With the host paused past the expiry on Apple,
+  the fleet denied a request sent straight to it, as `expired`.
+- An unreachable fleet cannot record its own absence. Only the session audit
+  shows that denial.
+
+Not yet qualified: successful and streamed provider responses, and a stream
+cancelled in flight.
 
 ## Trust boundaries and residual risks
 
