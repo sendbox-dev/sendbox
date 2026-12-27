@@ -13,8 +13,8 @@ use sendbox_guest::GuestError;
 use sendbox_guest::platform::LinuxPlatformControls;
 use sendbox_guest::runtime::RuntimeIdentity;
 use sendbox_guest::supervisor::{SupervisorOptions, run};
-use tokio::io::AsyncReadExt;
 use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::process::Command;
 use tokio::signal::unix::{SignalKind, signal};
@@ -316,7 +316,9 @@ async fn execute(cli: Cli) -> Result<(), GuestError> {
     };
 
     async fn inject_bootstrap(args: InjectBootstrapArgs) -> Result<(), GuestError> {
-        use sendbox_bootstrap::{MAX_INJECTION_ENVELOPE_BYTES, decode_injection_envelope};
+        use sendbox_bootstrap::{
+            INJECTION_ENVELOPE_TERMINATOR, MAX_INJECTION_ENVELOPE_BYTES, decode_injection_envelope,
+        };
         use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 
         if args.bootstrap_target.parent() != args.trust_root_target.parent()
@@ -340,9 +342,9 @@ async fn execute(cli: Cli) -> Result<(), GuestError> {
         std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700))
             .map_err(|error| GuestError::io("setting bootstrap injection directory mode", error))?;
         let mut encoded = zeroize::Zeroizing::new(Vec::new());
-        tokio::io::stdin()
+        tokio::io::BufReader::new(tokio::io::stdin())
             .take(u64::try_from(MAX_INJECTION_ENVELOPE_BYTES + 1).expect("envelope bound fits u64"))
-            .read_to_end(&mut encoded)
+            .read_until(INJECTION_ENVELOPE_TERMINATOR, &mut encoded)
             .await
             .map_err(|error| GuestError::io("reading injected bootstrap", error))?;
         let injected = decode_injection_envelope(&encoded).map_err(|error| {

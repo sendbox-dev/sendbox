@@ -24,6 +24,9 @@ pub const BOOTSTRAP_SCHEMA_VERSION: u32 = 5;
 pub const MAX_BOOTSTRAP_BYTES: usize = 2 * 1024 * 1024 + MAX_SEED_BYTES;
 /// Base64 bootstrap plus a 32-byte trust root and fixed JSON framing.
 pub const MAX_INJECTION_ENVELOPE_BYTES: usize = MAX_BOOTSTRAP_BYTES.div_ceil(3) * 4 + 1024;
+/// Ends the single-line envelope. Kata does not reliably forward the end of an
+/// exec's stdin to the guest, so the reader must not wait for it.
+pub const INJECTION_ENVELOPE_TERMINATOR: u8 = b'\n';
 const TRUST_ROOT_BYTES: usize = 32;
 const MAX_GATEWAY_CREDENTIALS: usize = 64;
 const MAX_GATEWAY_CREDENTIAL_BYTES: usize = 64 * 1024;
@@ -614,11 +617,12 @@ pub fn encode_injection_envelope(
             "injection envelope inputs exceed their bounds".to_owned(),
         ));
     }
-    let encoded = serde_json::to_vec(&InjectionEnvelope {
+    let mut encoded = serde_json::to_vec(&InjectionEnvelope {
         bootstrap: base64::engine::general_purpose::STANDARD.encode(bootstrap),
         trust_root: base64::engine::general_purpose::STANDARD.encode(trust_root),
     })
     .map_err(BootstrapError::Encode)?;
+    encoded.push(INJECTION_ENVELOPE_TERMINATOR);
     Ok(Zeroizing::new(encoded))
 }
 
@@ -1648,6 +1652,12 @@ mod tests {
         let bootstrap = vec![0xa5; MAX_BOOTSTRAP_BYTES];
         let encoded = encode_injection_envelope(&bootstrap, &[7; 32]).expect("encode envelope");
         assert!(encoded.len() <= MAX_INJECTION_ENVELOPE_BYTES);
+        assert_eq!(
+            encoded
+                .iter()
+                .position(|byte| *byte == INJECTION_ENVELOPE_TERMINATOR),
+            Some(encoded.len() - 1)
+        );
         let decoded = decode_injection_envelope(&encoded).expect("decode envelope");
         assert_eq!(decoded.bootstrap.as_slice(), bootstrap.as_slice());
         assert_eq!(decoded.trust_root.as_slice(), [7; 32]);

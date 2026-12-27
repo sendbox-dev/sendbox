@@ -20,7 +20,7 @@ narrower capability set.
 | Kata runtime | Linux | Bare metal or nested virtualization |
 | Kata runtime | Kata Containers | 3.28 or newer |
 | Kata runtime | containerd | 1.7 or newer |
-| Kata runtime | nerdctl and CNI plugins | Compatible releases; access to KVM and the containerd socket |
+| Kata runtime | nerdctl and CNI plugins | nerdctl 2.1.2 or newer; access to KVM and the containerd socket |
 | Linux host binary | libseccomp, libelf, zlib, and zstd runtime libraries | Distribution packages such as `libseccomp2`, `libelf1`, `zlib1g`, and `libzstd1` |
 | Hyperlight runtime | Operator-pinned `hyperlight-unikraft`, signed Unikraft bundle, and KVM | See [Hyperlight](hyperlight.md) |
 

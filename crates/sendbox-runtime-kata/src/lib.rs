@@ -43,7 +43,7 @@ const BUNDLE_GUEST: &str = "bin/sendbox-guest";
 const BUNDLE_LAUNCHER: &str = "bin/sendbox-exec-launcher";
 const GUEST_BUNDLE_ROOT: &str = "/opt/sendbox";
 const GUEST_BOOTSTRAP: &str = RUNTIME_INJECTED_BOOTSTRAP_TARGET;
-const GUEST_TRUST_ROOT: &str = "/run/sendbox-injected/trust.key";
+const GUEST_TRUST_ROOT: &str = "/run/sendbox-bootstrap/trust.key";
 const GUEST_RUNTIME_ROOT: &str = "/run/sendbox";
 const GUEST_REPLAY_ROOT: &str = "/var/lib/sendbox/replay";
 const GUEST_BROKER_RUNTIME: &str = "/run/sendbox-broker";
@@ -301,6 +301,9 @@ impl KataRuntimeProvider {
         push_pair(&mut arguments, "--user", "0:0");
         push_pair(&mut arguments, "--cgroupns", "host");
         push_pair(&mut arguments, "--security-opt", "seccomp=unconfined");
+        // The trusted supervisor creates the runtime and agent cgroups in the
+        // guest VM. The workload runs as a non-root user without capabilities.
+        push_pair(&mut arguments, "--security-opt", "writable-cgroups=true");
         for capability in ["SYS_ADMIN", "SETUID", "SETGID", "SETPCAP", "KILL"] {
             push_pair(&mut arguments, "--cap-add", capability);
         }
@@ -1649,6 +1652,11 @@ mod tests {
             .map(|pair| pair[1].as_str())
             .collect::<Vec<_>>();
         assert!(mounts.iter().any(|mount| mount.ends_with(",ro")));
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--security-opt", "writable-cgroups=true"])
+        );
         assert!(!mounts.iter().any(|mount| mount.ends_with(",rw")));
         assert!(
             !arguments
@@ -1681,6 +1689,14 @@ mod tests {
             provider
                 .create_arguments(&invalid, Path::new("/secure/env"))
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn injected_bootstrap_paths_share_the_parent_the_guest_requires() {
+        assert_eq!(
+            Path::new(GUEST_BOOTSTRAP).parent(),
+            Path::new(GUEST_TRUST_ROOT).parent()
         );
     }
 
