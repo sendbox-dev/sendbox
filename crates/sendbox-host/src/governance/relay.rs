@@ -489,7 +489,7 @@ impl HostCredentialRelay {
                 ..RelayLimits::default()
             },
         )?;
-        Ok(Self {
+        let relay = Self {
             endpoint: Arc::new(endpoint),
             authority,
             grants,
@@ -501,7 +501,11 @@ impl HostCredentialRelay {
             revocation_grace: Duration::from_secs(limits.revocation_grace_seconds),
             finished: AtomicBool::new(false),
             reporter,
-        })
+        };
+        // Image pull and VM boot can outlast a lease, so renewal cannot wait
+        // for the guest to attach.
+        relay.start_renewal();
+        Ok(relay)
     }
 
     fn start_renewal(&self) {
@@ -631,10 +635,15 @@ impl HostCredentialRelay {
     }
 }
 
+impl Drop for HostCredentialRelay {
+    fn drop(&mut self) {
+        self.stop_renewal();
+    }
+}
+
 impl CredentialRelayHandler for HostCredentialRelay {
     fn attach(&self, outbound: Arc<dyn CredentialRelayOutbound>) {
         self.endpoint.attach(Arc::new(OutboundAdapter(outbound)));
-        self.start_renewal();
     }
 
     fn handle(&self, event: Event) -> Result<(), AgentError> {
@@ -723,10 +732,20 @@ mod tests {
         let relay = HostCredentialRelay::start(&run, &services, secrets, audit.clone())
             .await
             .expect("relay");
+        assert!(
+            relay
+                .renewal
+                .lock()
+                .expect("renewal")
+                .as_ref()
+                .is_some_and(|task| !task.is_finished()),
+            "leases are renewed before the guest attaches"
+        );
         relay
             .finish(RevocationReason::SessionCompleted)
             .await
             .expect("finish");
+        assert!(relay.renewal.lock().expect("renewal").is_none());
         relay
             .finish(RevocationReason::SessionFailed)
             .await

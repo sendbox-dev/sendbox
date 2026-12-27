@@ -3,12 +3,10 @@ use std::process::ExitCode;
 
 use clap::{Args, Subcommand};
 use sendbox_secrets::{
-    MAX_SECRET_VALUE_BYTES, RecordVersion, SecretMetadata, SecretName, SecretStore,
-    SecretStoreError, SecretValue,
+    DEFAULT_SECRET_SERVICE, MAX_SECRET_VALUE_BYTES, RecordVersion, SecretMetadata, SecretName,
+    SecretStore, SecretStoreError, SecretValue,
 };
 use serde::Serialize;
-
-const DEFAULT_SECRET_SERVICE: &str = "com.sendbox.secrets";
 
 #[derive(Debug, Args)]
 pub(crate) struct SecretsArgs {

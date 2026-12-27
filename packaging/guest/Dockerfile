@@ -51,7 +51,7 @@ RUN case "$TARGETARCH" in \
     esac \
     && test "$(rustc -vV | sed -n 's/^host: //p')" = "$target" \
     && mkdir -p "/opt/vmlinux/$btf_arch" \
-    && curl -fsSL \
+    && curl -fsSL --retry 5 --retry-max-time 120 --connect-timeout 10 --max-time 60 \
         "https://raw.githubusercontent.com/aquasecurity/btfhub-archive/abbcdfab668b9a346a24cb0829f1cfbb80bc51db/ubuntu/20.04/$btf_arch/5.8.0-63-generic.btf.tar.xz" \
         -o /tmp/vmlinux.btf.tar.xz \
     && echo "$btf_sha  /tmp/vmlinux.btf.tar.xz" | sha256sum -c - \

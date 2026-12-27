@@ -632,8 +632,9 @@ async fn run(arguments: RunArgs) -> ExitCode {
             ExitCode::from(130)
         }
         Err(error) => {
-            emit_run_error(arguments.json, RUNTIME_EXIT, &error.to_string());
-            ExitCode::from(RUNTIME_EXIT)
+            let code = run_error_exit_code(&error);
+            emit_run_error(arguments.json, code, &error.to_string());
+            ExitCode::from(code)
         }
     }
 }
@@ -1351,6 +1352,14 @@ fn host_error_exit_code(error: &HostError) -> u8 {
     }
 }
 
+/// Once the runtime has started, only governance failures keep their own code.
+fn run_error_exit_code(error: &HostError) -> u8 {
+    match host_error_exit_code(error) {
+        GOVERNANCE_EXIT => GOVERNANCE_EXIT,
+        _ => RUNTIME_EXIT,
+    }
+}
+
 fn host_error_cancelled(error: &HostError) -> bool {
     error.is_cancelled()
 }
@@ -1389,4 +1398,33 @@ fn encode_hex(bytes: &[u8]) -> String {
         encoded.push(HEX[usize::from(byte & 0x0f)] as char);
     }
     encoded
+}
+
+#[cfg(test)]
+mod exit_code_tests {
+    use super::*;
+
+    #[test]
+    fn governance_failures_keep_their_exit_code_after_the_runtime_started() {
+        for (error, code) in [
+            (
+                HostError::Governance("policy exception expired".to_owned()),
+                GOVERNANCE_EXIT,
+            ),
+            (
+                HostError::CredentialMasked {
+                    message: "[REDACTED]".to_owned(),
+                    kind: "governance",
+                    cancelled: false,
+                },
+                GOVERNANCE_EXIT,
+            ),
+            (
+                HostError::Invalid("runtime failed".to_owned()),
+                RUNTIME_EXIT,
+            ),
+        ] {
+            assert_eq!(run_error_exit_code(&error), code, "{error}");
+        }
+    }
 }

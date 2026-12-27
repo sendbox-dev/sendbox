@@ -45,19 +45,20 @@ SendBox can run sandboxes on Linux through [Kata Containers](https://katacontain
 - Kata Containers 3.28 or newer
 - containerd 1.7 or newer
 - CNI plugins
-- nerdctl
+- nerdctl 2.1.2 or newer (`--security-opt writable-cgroups`)
 - Access to `/dev/kvm` and the containerd socket
 
 Verify the host before running SendBox:
 
 ```bash
-kata-runtime check
 nerdctl info
 nerdctl run --rm --runtime io.containerd.kata.v2 \
   docker.io/library/busybox:latest uname -a
 ```
 
-Do not run SendBox with `sudo` merely to reach containerd. Grant the user access to the containerd socket or configure a rootless containerd installation with access to the host virtualization device.
+Do not run SendBox with `sudo` merely to reach containerd. nerdctl switches to rootless mode for a non-root user, so access to the system containerd socket alone is not enough: configure a rootless containerd installation with access to the host virtualization device.
+
+`nerdctl info` does not list runtime handlers. The `nerdctl run` check above is what proves that the Kata shim works.
 
 ## Configure containerd
 
@@ -128,6 +129,7 @@ sendbox run --config .sendbox.yaml --runtime kata \
 - CPU, memory, hostname, DNS, working directory, image, command, and bind mounts map to `nerdctl run`.
 - `disk_size_mb` is delegated to the configured containerd snapshotter because nerdctl does not expose a portable per-container writable-layer quota.
 - Single-line environment values are written to a mode `0600` temporary env file, passed with `--env-file`, and deleted immediately after container creation. Multi-line values are inherited by key through the nerdctl client environment, so secret values never appear in argv.
+- The guest cgroup hierarchy is mounted writable (`writable-cgroups=true`) so the trusted supervisor can create the runtime and agent cgroups. The workload stays a non-root user without capabilities.
 - SendBox adds `NET_ADMIN` only when the configured firewall script needs it.
 - eBPF MCP inspection adds `BPF`, `PERFMON`, and `SYS_PTRACE`; the guest kernel must expose BTF and the image must support `bpftrace`.
 - Firewall and MCP startup scripts remain best-effort and log explicit failures.
@@ -145,7 +147,7 @@ The `sendbox secrets` commands use a file-backed store under `~/.sendbox/secrets
 
 **`permission denied` from `nerdctl info`**
 
-Configure access to the containerd socket or a rootless containerd service. Also verify access to `/dev/kvm`.
+Configure a rootless containerd service. Also verify access to `/dev/kvm`.
 
 **`failed to create shim task` or runtime not found**
 

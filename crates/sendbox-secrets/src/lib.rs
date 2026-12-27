@@ -20,6 +20,11 @@ pub use envelope::{
     EnvelopeBinding, EnvelopeCipher, EnvelopeError, RecipientRole, ReplayGuard, SessionKeyMaterial,
 };
 pub use error::SecretStoreError;
+
+/// Service that holds secrets managed with `sendbox secrets`. The CLI writes to
+/// it and sessions read from it, so both must use this constant.
+pub const DEFAULT_SECRET_SERVICE: &str = "com.sendbox.secrets";
+
 #[cfg(target_os = "linux")]
 pub use linux::LinuxFileStore;
 #[cfg(target_os = "macos")]

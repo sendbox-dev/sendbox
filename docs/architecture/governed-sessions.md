@@ -288,6 +288,18 @@ works, including Claude Code and Codex.
   are unsupported. SendBox never falls back to delivering the raw credential,
   intercepting TLS, or executing on the host.
 
+Workload image requirements found while qualifying real sessions:
+
+- `git` must be installed while branch protection is enabled, which is the
+  default. Without it the guest supervisor stops with `Git is unavailable in
+  the guest`.
+- The launched program must be a regular file. A symlink such as
+  `/usr/local/bin/python3` in the official Python images is refused with
+  `Symbolic link loop`; launch the real path or replace the link in the image.
+- `ALL_PROXY` points at the guest SOCKS gateway when egress is enforced. The
+  Anthropic and OpenAI Python SDKs refuse to start without SOCKS support, so
+  add `socksio` to the image.
+
 ### Relay
 
 The trusted guest supervisor listens on `127.0.0.1:15084`; when egress is
@@ -326,7 +338,8 @@ lifetime. Every request is checked for:
   and not below the minimum.
 
 An unreadable or unverifiable profile denies with `authority_unavailable`. The
-host renews leases at a third of the lease length. When a grant's renewal
+host renews leases at a third of the lease length, starting when the grants are
+issued, so a slow image pull or VM boot does not let them lapse. When a grant's renewal
 fails, new requests for that service are denied and its in-flight streams get
 `revocation_grace_seconds` to finish before they are cancelled and the agent
 sees the stream end with `grant_lapsed`. Streams of other services are not
@@ -440,6 +453,53 @@ expiry, and once an exception is revoked the service denies the session's
 brokered requests and lease renewals with `stale_policy`. Revocation does not
 reach into the VM's egress rules: a revoked exception's lifted denial stays
 lifted until the session ends or the exception's original expiry stops it.
+
+## Live qualification
+
+Checked on 2026-12-27 with the guest built from the same source as the host.
+The Anthropic requests used a real key. The OpenAI key was invalid on purpose,
+so OpenAI answered `401`.
+
+| Component | Version |
+|---|---|
+| Apple `container` | 1.7.1 on macOS 27.2, Apple silicon |
+| Kata Containers (Go runtime, QEMU) | 4.5.0 |
+| containerd / nerdctl | 2.4.4 / 2.4.5 |
+| Kata host | Ubuntu 26.04 arm64, nested KVM on Apple silicon |
+| Clients | Anthropic and OpenAI Python SDKs on Python 3.13 |
+
+Both runtimes gave the same result for every check:
+
+| Check | Result |
+|---|---|
+| Anthropic request through the relay, normal and streamed | Succeeded |
+| OpenAI request through the relay, normal and streamed | Reached the provider, `401` |
+| Direct egress to the provider hosts | Blocked through the proxy, by DNS and by raw IP |
+| Forbidden path, forbidden method | `path_not_granted`, `method_not_granted` |
+| Minimum revision raised mid-session | `authority_unavailable` |
+| Grant revoked in the fleet mid-session | `revoked` in the session and fleet audit |
+| Fleet unreachable mid-session | `authority_unavailable`, outcome reports recorded as failed |
+| Fleet unreachable at admission | Run refused with exit code `6`; no session starts |
+| Approved exception | Lifted domain reachable, provider hosts still blocked |
+| Exception expired mid-session | Session stopped, `governance.exception.expired` in the session audit |
+| Session after the exception expired | Domain blocked again |
+| Cancellation | Grants revoked as `session_cancelled` |
+| Anthropic stream cancelled in flight | `aborted_uncertain` in the session audit |
+| Search for the key values | None in session state, workspace, logs, container state or the fleet database |
+
+How the fleet audit shows denials:
+
+- The host refuses a forbidden path or method itself. The fleet records it as a
+  failed `request.outcome` with the reason.
+- The host stops a session when its exception expires, so the fleet records
+  `session.ended` as `cancelled`. With the host paused past the expiry on Apple,
+  the fleet denied a request sent straight to it, as `expired`.
+- An unreachable fleet cannot record its own absence. Only the session audit
+  shows that denial.
+- The fleet records a stream cancelled in flight as a `request.outcome` of
+  `unknown`. This was checked on Apple.
+
+Not yet qualified: successful and streamed OpenAI responses.
 
 ## Trust boundaries and residual risks
 
