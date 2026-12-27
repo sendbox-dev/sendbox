@@ -930,7 +930,9 @@ impl ProvisionedControlChannel for KataControlChannel {
                 let _ = child.wait().await;
             }
             if let Some(task) = self.stderr_task.take() {
-                let _ = task.await;
+                // A descendant that outlives the killed client, such as nerdctl
+                // behind a wrapper, can hold this pipe open indefinitely.
+                task.abort();
             }
             Ok(())
         })
@@ -1392,6 +1394,7 @@ mod tests {
         RuntimeResources, StartRequest, StopRequest,
     };
     use tempfile::tempdir;
+    use tokio::io::AsyncReadExt;
 
     use super::*;
 
@@ -1690,6 +1693,41 @@ mod tests {
                 .create_arguments(&invalid, Path::new("/secure/env"))
                 .is_err()
         );
+    }
+
+    #[tokio::test]
+    async fn control_channel_cleanup_ignores_descendants_holding_stderr() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "sleep 5 & echo ready; wait"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn wrapper");
+        let mut stdout = child.stdout.take().expect("stdout");
+        let mut ready = [0_u8; 6];
+        stdout.read_exact(&mut ready).await.expect("wrapper ready");
+        let stderr = child.stderr.take().expect("stderr");
+        let mut channel = KataControlChannel {
+            descriptor: ProvisionedControlChannelDescriptor {
+                endpoint_kind: ControlEndpointKind::RuntimeExecStdio,
+                host_address: HostAddress::Stdio,
+                guest_address: GuestAddress::RuntimeDefined("test".to_owned()),
+                ownership: ChannelOwnership::RuntimeLifecycle,
+                lifetime: ChannelLifetime::UntilRuntimeCleanup,
+            },
+            child: Some(child),
+            stream: None,
+            stderr_task: Some(spawn_stderr_capture(stderr)),
+            cleaned: false,
+        };
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            channel.cleanup(&CancellationToken::new()),
+        )
+        .await
+        .expect("cleanup must not wait for the descendant")
+        .expect("cleanup");
     }
 
     #[test]
