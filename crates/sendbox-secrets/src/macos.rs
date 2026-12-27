@@ -8,10 +8,10 @@ use security_framework_sys::base::{errSecAuthFailed, errSecDuplicateItem, errSec
 use crate::record::{decode_for_name, encode_record};
 use crate::types::unix_time_ms;
 use crate::{
-    RecordVersion, Secret, SecretMetadata, SecretName, SecretStore, SecretStoreError, SecretValue,
+    DEFAULT_SECRET_SERVICE, RecordVersion, Secret, SecretMetadata, SecretName, SecretStore,
+    SecretStoreError, SecretValue,
 };
 
-pub const DEFAULT_KEYCHAIN_SERVICE: &str = "com.sendbox.secrets";
 const ERR_SEC_INTERACTION_NOT_ALLOWED: i32 = -25308;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl KeychainStore {
 
     pub fn default_service() -> Self {
         Self {
-            service: DEFAULT_KEYCHAIN_SERVICE.to_owned(),
+            service: DEFAULT_SECRET_SERVICE.to_owned(),
         }
     }
 
@@ -320,18 +320,18 @@ mod tests {
             "../../../test-fixtures/secrets/swift-linux-v0.json"
         ))
         .expect("fixture");
-        assert_eq!(fixture.service, DEFAULT_KEYCHAIN_SERVICE);
+        assert_eq!(fixture.service, DEFAULT_SECRET_SERVICE);
         let compatible = KeychainStore::migration_plan(
-            DEFAULT_KEYCHAIN_SERVICE,
-            DEFAULT_KEYCHAIN_SERVICE,
+            DEFAULT_SECRET_SERVICE,
+            DEFAULT_SECRET_SERVICE,
             SigningIdentityChange::Unchanged,
         );
         assert!(compatible.preserves_service_identifier);
         assert!(!compatible.requires_user_authorization);
 
         let signing_change = KeychainStore::migration_plan(
-            DEFAULT_KEYCHAIN_SERVICE,
-            DEFAULT_KEYCHAIN_SERVICE,
+            DEFAULT_SECRET_SERVICE,
+            DEFAULT_SECRET_SERVICE,
             SigningIdentityChange::Changed,
         );
         assert!(signing_change.requires_user_authorization);
@@ -342,8 +342,8 @@ mod tests {
     #[ignore = "requires a qualified signed binary and interactive Keychain ACL environment"]
     fn signing_acl_qualification_is_opt_in() {
         let plan = KeychainStore::migration_plan(
-            DEFAULT_KEYCHAIN_SERVICE,
-            DEFAULT_KEYCHAIN_SERVICE,
+            DEFAULT_SECRET_SERVICE,
+            DEFAULT_SECRET_SERVICE,
             SigningIdentityChange::Changed,
         );
         assert!(plan.requires_acl_reauthorization);

@@ -99,9 +99,6 @@ const MAX_EXECUTION_ENVIRONMENT_ENTRY_BYTES: usize = 4 * 1024;
 const MAX_EXECUTION_ENVIRONMENT_BYTES: usize = 16 * 1024;
 pub const PACKAGE_SECURITY_REPORT_FILE: &str = "package-security-report.json";
 pub const SYSCALL_TRACE_REPORT_FILE: &str = "syscall-trace-report.json";
-#[cfg(target_os = "linux")]
-const SECRET_SERVICE: &str = "sendbox";
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestedRuntime {
     Auto,
@@ -655,11 +652,13 @@ pub async fn prepare(mut request: HostRunRequest) -> Result<PreparedHostRun, Hos
         &state_root,
         workload_identity,
     )?;
-    let egress_policy = make_egress_policy(selected_runtime, &request.configuration, session_id)?
-        .map(|policy| match &credential_relay {
-            Some(relay) => policy.with_credential_relay(relay.port),
-            None => policy,
-        });
+    let credential_relay_port = credential_relay.as_ref().map(|relay| relay.port);
+    let egress_policy = make_egress_policy(
+        selected_runtime,
+        &request.configuration,
+        session_id,
+        credential_relay_port,
+    )?;
     let github_meta = github_meta::session_seed(egress_policy.as_ref(), &state_root).await?;
     let git_guard_policy = make_git_guard_policy(
         selected_runtime,
@@ -704,6 +703,7 @@ pub async fn prepare(mut request: HostRunRequest) -> Result<PreparedHostRun, Hos
         git_guard_policy: git_guard_policy.as_ref(),
         mcp_policy: mcp_policy.as_ref(),
         egress_policy: egress_policy.as_ref(),
+        credential_relay_port,
         github_meta: github_meta.as_ref(),
         credentials: &credentials,
         features: &features,
@@ -1604,7 +1604,7 @@ fn native_secret_store() -> Result<Arc<dyn SecretStore>, HostError> {
 #[cfg(target_os = "linux")]
 fn native_secret_store() -> Result<Arc<dyn SecretStore>, HostError> {
     Ok(Arc::new(sendbox_secrets::LinuxFileStore::open_default(
-        SECRET_SERVICE,
+        sendbox_secrets::DEFAULT_SECRET_SERVICE,
     )?))
 }
 
@@ -1703,6 +1703,7 @@ fn make_egress_policy(
     selected_runtime: ResolvedRuntime,
     configuration: &SandboxConfiguration,
     session_id: SessionId,
+    credential_relay_port: Option<u16>,
 ) -> Result<Option<EgressRuntimePolicyDocument>, HostError> {
     let tool_policy = &configuration.policy.boundaries.tool_calls;
     if !requires_enforcement(&configuration.policy.network)
@@ -1742,6 +1743,9 @@ fn make_egress_policy(
             DEFAULT_TRUSTED_REGISTRY_PORT,
             original,
         );
+    }
+    if let Some(port) = credential_relay_port {
+        policy = policy.with_credential_relay(port);
     }
     policy
         .validate()
@@ -2480,6 +2484,7 @@ struct SecurityComposition<'a> {
     git_guard_policy: Option<&'a GuardPolicyDocument>,
     mcp_policy: Option<&'a RuntimePolicyDocument>,
     egress_policy: Option<&'a EgressRuntimePolicyDocument>,
+    credential_relay_port: Option<u16>,
     github_meta: Option<&'a GitHubMetaSeed>,
     credentials: &'a EffectiveCredentialSet,
     features: &'a BTreeMap<String, FeatureAdmission>,
@@ -2497,6 +2502,7 @@ fn validate_security_composition(composition: SecurityComposition<'_>) -> Result
         git_guard_policy,
         mcp_policy,
         egress_policy,
+        credential_relay_port,
         github_meta,
         credentials,
         features,
@@ -2546,7 +2552,12 @@ fn validate_security_composition(composition: SecurityComposition<'_>) -> Result
             .validate()
             .map_err(|error| HostError::Invalid(format!("invalid MCP composition: {error}")))?;
     }
-    let expected_egress_policy = make_egress_policy(selected_runtime, configuration, session_id)?;
+    let expected_egress_policy = make_egress_policy(
+        selected_runtime,
+        configuration,
+        session_id,
+        credential_relay_port,
+    )?;
     if expected_egress_policy.as_ref() != egress_policy {
         return Err(HostError::Invalid(
             "authenticated egress policy does not match the signed run configuration".to_owned(),
@@ -3447,11 +3458,13 @@ mod tests {
 
         let mut egress = supported_configuration(temp.path().to_path_buf());
         egress.policy.network.default_action = Action::Deny;
-        let policy = make_egress_policy(ResolvedRuntime::Kata, &egress, test_session())
+        let policy = make_egress_policy(ResolvedRuntime::Kata, &egress, test_session(), None)
             .expect("egress policy")
             .expect("restrictive network");
         assert_eq!(policy.network_policy, egress.policy.network);
-        assert!(make_egress_policy(ResolvedRuntime::Hyperlight, &egress, test_session()).is_err());
+        assert!(
+            make_egress_policy(ResolvedRuntime::Hyperlight, &egress, test_session(), None).is_err()
+        );
     }
 
     #[test]
@@ -3549,6 +3562,7 @@ mod tests {
             git_guard_policy: None,
             mcp_policy: Some(&policy),
             egress_policy: None,
+            credential_relay_port: None,
             github_meta: None,
             credentials: &credentials,
             features: &features,
@@ -3580,6 +3594,7 @@ mod tests {
                 git_guard_policy: None,
                 mcp_policy: Some(&drifted),
                 egress_policy: None,
+                credential_relay_port: None,
                 github_meta: None,
                 credentials: &credentials,
                 features: &drifted_features,
@@ -3799,14 +3814,61 @@ mod tests {
     }
 
     #[test]
+    fn credential_relay_port_is_part_of_the_signed_egress_composition() {
+        let temp = TempDir::new().expect("temp dir");
+        let mut configuration = supported_configuration(temp.path().to_path_buf());
+        configuration.policy.network.default_action = Action::Deny;
+        let egress = |port| {
+            make_egress_policy(ResolvedRuntime::Kata, &configuration, test_session(), port)
+                .expect("egress policy")
+                .expect("restrictive network")
+        };
+        let credentials = EffectiveCredentialSet {
+            values: BTreeMap::new(),
+            github_https_auth: false,
+            copilot_auth: false,
+            git_ssh_auth: false,
+        };
+        let relayed = egress(Some(15084));
+        assert_eq!(relayed.credential_relay_port, Some(15084));
+        let validate = |policy: &EgressRuntimePolicyDocument, port| {
+            let features =
+                boundary_features(&configuration, None, None, Some(policy), None, &credentials)
+                    .expect("features");
+            validate_security_composition(SecurityComposition {
+                selected_runtime: ResolvedRuntime::Kata,
+                configuration: &configuration,
+                selected_repository: None,
+                host_workspace: temp.path(),
+                guest_workspace: Path::new("/workspace"),
+                workload_identity: Some((1000, 1000)),
+                session_id: test_session(),
+                git_guard_policy: None,
+                mcp_policy: None,
+                egress_policy: Some(policy),
+                credential_relay_port: port,
+                github_meta: None,
+                credentials: &credentials,
+                features: &features,
+            })
+        };
+
+        validate(&relayed, Some(15084)).expect("governed session with enforced egress");
+        assert!(validate(&relayed, None).is_err());
+        assert!(validate(&relayed, Some(15085)).is_err());
+        assert!(validate(&egress(None), Some(15084)).is_err());
+    }
+
+    #[test]
     fn github_delegation_binds_the_host_seed_digest_into_the_signed_plan() {
         let temp = TempDir::new().expect("temp dir");
         let mut configuration = supported_configuration(temp.path().to_path_buf());
         configuration.policy.network.default_action = Action::Deny;
         configuration.policy.network.allowed_domains = vec!["github.com".to_owned()];
-        let egress = make_egress_policy(ResolvedRuntime::Kata, &configuration, test_session())
-            .expect("egress policy")
-            .expect("restrictive network");
+        let egress =
+            make_egress_policy(ResolvedRuntime::Kata, &configuration, test_session(), None)
+                .expect("egress policy")
+                .expect("restrictive network");
         let credentials = EffectiveCredentialSet {
             values: BTreeMap::new(),
             github_https_auth: false,
@@ -3864,9 +3926,10 @@ mod tests {
             .boundaries
             .tool_calls
             .allowed_server_commands = vec![vec!["/usr/bin/mcp-server".to_owned()]];
-        let egress = make_egress_policy(ResolvedRuntime::Kata, &configuration, test_session())
-            .expect("egress policy")
-            .expect("restrictive network");
+        let egress =
+            make_egress_policy(ResolvedRuntime::Kata, &configuration, test_session(), None)
+                .expect("egress policy")
+                .expect("restrictive network");
         let credentials = EffectiveCredentialSet {
             values: BTreeMap::new(),
             github_https_auth: false,
@@ -3942,6 +4005,7 @@ mod tests {
             git_guard_policy: None,
             mcp_policy: Some(&mcp),
             egress_policy: Some(&egress),
+            credential_relay_port: None,
             github_meta: None,
             credentials: &credentials,
             features: &features,
@@ -3971,6 +4035,7 @@ mod tests {
                 git_guard_policy: None,
                 mcp_policy: Some(&mcp),
                 egress_policy: Some(&drifted),
+                credential_relay_port: None,
                 github_meta: None,
                 credentials: &credentials,
                 features: &drifted_features,
@@ -4204,6 +4269,7 @@ mod tests {
             git_guard_policy: policy.as_ref(),
             mcp_policy: None,
             egress_policy: None,
+            credential_relay_port: None,
             github_meta: None,
             credentials: &credentials,
             features: &features,
@@ -4223,6 +4289,7 @@ mod tests {
                 git_guard_policy: policy.as_ref(),
                 mcp_policy: None,
                 egress_policy: None,
+                credential_relay_port: None,
                 github_meta: None,
                 credentials: &credentials,
                 features: &features,
@@ -4242,6 +4309,7 @@ mod tests {
                 git_guard_policy: policy.as_ref(),
                 mcp_policy: None,
                 egress_policy: None,
+                credential_relay_port: None,
                 github_meta: None,
                 credentials: &credentials,
                 features: &boundary_features(

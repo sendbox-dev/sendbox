@@ -234,29 +234,34 @@ impl KataRuntimeProvider {
                 "Kata workload image must be pinned by sha256 digest".to_owned(),
             ));
         }
-        let mut inspect = self.command("image");
-        inspect
-            .arguments
-            .extend(["inspect", image].into_iter().map(CommandArgument::plain));
-        if self
-            .run_command(inspect, cancellation)
-            .await?
-            .status
-            .success
-        {
+        let inspect = self.inspect_image_command(image);
+        if image_is_present(&self.run_command(inspect, cancellation).await?, image) {
             return Ok(());
         }
         let mut pull = self.command("pull");
         pull.arguments.push(CommandArgument::plain(image));
         Self::require_success("image pull", self.run_command(pull, cancellation).await?)?;
+        let inspect = self.inspect_image_command(image);
+        let outcome = self.run_command(inspect, cancellation).await?;
+        if image_is_present(&outcome, image) {
+            return Ok(());
+        }
+        Self::require_success("image verification", outcome)?;
+        Err(RuntimeError::Provider(format!(
+            "kata image verification failed: `{image}` is not in the image store after the pull"
+        )))
+    }
+
+    /// Native mode finds images pulled only by digest; nerdctl's default
+    /// Docker-compatible mode reports them as missing.
+    fn inspect_image_command(&self, image: &str) -> CommandSpec {
         let mut inspect = self.command("image");
+        inspect.arguments.extend(
+            ["inspect", "--mode=native", image]
+                .into_iter()
+                .map(CommandArgument::plain),
+        );
         inspect
-            .arguments
-            .extend(["inspect", image].into_iter().map(CommandArgument::plain));
-        Self::require_success(
-            "image verification",
-            self.run_command(inspect, cancellation).await?,
-        )
     }
 
     fn create_arguments(
@@ -492,18 +497,9 @@ impl RuntimeProvider for KataRuntimeProvider {
             info.arguments.push(CommandArgument::plain("--format"));
             info.arguments.push(CommandArgument::plain("json"));
             let outcome = self.run_command(info, cancellation).await?;
-            Self::require_success("containerd connectivity", outcome.clone())?;
-            if !String::from_utf8_lossy(&outcome.stdout.bytes)
-                .contains(&self.configuration.runtime_handler)
-            {
-                return Err(RuntimeError::Unavailable {
-                    runtime: self.runtime_id.clone(),
-                    reason: format!(
-                        "nerdctl info did not report Kata handler `{}`",
-                        self.configuration.runtime_handler
-                    ),
-                });
-            }
+            // nerdctl does not report runtime handlers here. The allowlisted
+            // handler is passed to `create`, which fails if its shim is missing.
+            Self::require_success("containerd connectivity", outcome)?;
             let available = self.capabilities();
             let missing = request.required_capabilities.missing_from(&available);
             Ok(PreflightReport {
@@ -1049,6 +1045,26 @@ fn bootstrap_payload(
         .map_err(|error| RuntimeError::Provider(format!("encode bootstrap injection: {error}")))
 }
 
+/// Native inspection succeeds with an empty list when the image is missing, so
+/// the pinned digest has to be in the output.
+fn image_is_present(outcome: &ProcessOutcome, image: &str) -> bool {
+    outcome.status.success && inspection_has_pinned_digest(&outcome.stdout.bytes, image)
+}
+
+fn inspection_has_pinned_digest(inspection: &[u8], image: &str) -> bool {
+    let Some((_, digest)) = image.rsplit_once('@') else {
+        return false;
+    };
+    serde_json::from_slice::<Vec<serde_json::Value>>(inspection).is_ok_and(|images| {
+        images.iter().any(|entry| {
+            entry
+                .pointer("/Image/Target/digest")
+                .and_then(serde_json::Value::as_str)
+                == Some(digest)
+        })
+    })
+}
+
 fn strict_host_preflight(
     executable: &Path,
     configuration: &KataProviderConfiguration,
@@ -1307,11 +1323,12 @@ fn push_mount(
         .ok_or_else(|| RuntimeError::InvalidCommand {
             reason: "mount destination is not UTF-8".to_owned(),
         })?;
-    let mode = if writable { "rw" } else { "ro" };
+    // Writable is the default, and current nerdctl releases reject a bare `rw`.
+    let mode = if writable { "" } else { ",ro" };
     push_pair(
         arguments,
         "--mount",
-        &format!("type=bind,src={source},dst={destination},{mode}"),
+        &format!("type=bind,src={source},dst={destination}{mode}"),
     );
     Ok(())
 }
@@ -1547,8 +1564,9 @@ mod tests {
         fs::write(
             &executable,
             format!(
-                "#!/bin/sh\nprintf '%s\\0' \"$@\" >> '{}'\nexit 0\n",
-                log.display()
+                "#!/bin/sh\nprintf '%s\\0' \"$@\" >> '{}'\ncase \"$*\" in *' image inspect '*) echo '[{{\"Image\":{{\"Target\":{{\"digest\":\"sha256:{}\"}}}}}}]';; esac\nexit 0\n",
+                log.display(),
+                "a".repeat(64)
             ),
         )
         .expect("fake nerdctl");
@@ -1625,6 +1643,13 @@ mod tests {
                 .any(|pair| pair == ["--label", "dev.sendbox.test=exact value"])
         );
         assert!(arguments.iter().any(|argument| argument == &request.image));
+        let mounts = arguments
+            .windows(2)
+            .filter(|pair| pair[0] == "--mount")
+            .map(|pair| pair[1].as_str())
+            .collect::<Vec<_>>();
+        assert!(mounts.iter().any(|mount| mount.ends_with(",ro")));
+        assert!(!mounts.iter().any(|mount| mount.ends_with(",rw")));
         assert!(
             !arguments
                 .iter()
@@ -1657,6 +1682,28 @@ mod tests {
                 .create_arguments(&invalid, Path::new("/secure/env"))
                 .is_err()
         );
+    }
+
+    #[test]
+    fn image_inspection_requires_the_pinned_digest() {
+        let digest = format!("sha256:{}", "a".repeat(64));
+        let image = format!("registry.example/workload@{digest}");
+        let inspection = |digest: &str| {
+            serde_json::to_vec(
+                &serde_json::json!([{ "Image": { "Target": { "digest": digest } } }]),
+            )
+            .expect("inspection JSON")
+        };
+
+        assert!(inspection_has_pinned_digest(&inspection(&digest), &image));
+        let other = format!("sha256:{}", "b".repeat(64));
+        assert!(!inspection_has_pinned_digest(&inspection(&other), &image));
+        assert!(!inspection_has_pinned_digest(b"[]\n", &image));
+        assert!(!inspection_has_pinned_digest(b"", &image));
+        assert!(!inspection_has_pinned_digest(
+            &inspection(&digest),
+            "registry.example/workload:latest"
+        ));
     }
 
     #[test]
