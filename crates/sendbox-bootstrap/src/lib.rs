@@ -1014,6 +1014,10 @@ fn validate_egress(
             registry.upstream_network_policy.clone(),
         );
     }
+    // `validate_credential_relay` binds this port to the relay document.
+    if let Some(port) = policy.credential_relay_port {
+        expected = expected.with_credential_relay(port);
+    }
     if &expected != policy {
         return Err(BootstrapError::Invalid(
             "egress runtime policy does not match the authenticated session".to_owned(),
@@ -1334,6 +1338,51 @@ mod tests {
         no_broker.execution_broker = None;
         no_broker.credential_relay = Some(relay);
         assert!(encode_bootstrap_document(no_broker, &[3; 32]).is_err());
+    }
+
+    #[test]
+    fn credential_relay_works_with_enforced_egress() {
+        let relayed = |egress_port: Option<u16>, relay_port: u16| {
+            let mut config = configuration();
+            let network = sendbox_policy::NetworkPolicy {
+                default_action: Action::Deny,
+                allowed_domains: Vec::new(),
+                blocked_domains: vec!["api.anthropic.com".to_owned()],
+                allow_dns: true,
+                max_connections: None,
+                allowed_networks: Vec::new(),
+                blocked_networks: Vec::new(),
+                allowed_ports: Vec::new(),
+                dns: sendbox_policy::DnsPolicy::default(),
+            };
+            let mut policy = EgressRuntimePolicyDocument::for_session(config.session_id, network);
+            if let Some(port) = egress_port {
+                policy = policy.with_credential_relay(port);
+            }
+            if let Some(broker) = &mut config.execution_broker {
+                broker.cgroup_parent =
+                    policy.execution_cgroup_parent(Path::new(DEFAULT_CGROUP_ROOT));
+            }
+            config.egress_policy = Some(policy);
+            config.credential_relay = Some(CredentialRelayBootstrap {
+                port: relay_port,
+                services: vec!["anthropic".to_owned()],
+                max_streams: 8,
+                max_request_bytes: 8 * 1024 * 1024,
+            });
+            encode_bootstrap_document(config, &[3; 32])
+        };
+
+        let encoded = relayed(Some(15_084), 15_084).expect("encode");
+        let decoded = decode_bootstrap_document(&encoded).expect("decode");
+        assert_eq!(
+            decoded
+                .egress_policy
+                .and_then(|policy| policy.credential_relay_port),
+            Some(15_084)
+        );
+        assert!(relayed(Some(15_084), 15_085).is_err());
+        assert!(relayed(None, 15_084).is_err());
     }
 
     fn mcp_policy() -> RuntimePolicyDocument {
