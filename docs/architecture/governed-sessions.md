@@ -288,6 +288,18 @@ works, including Claude Code and Codex.
   are unsupported. SendBox never falls back to delivering the raw credential,
   intercepting TLS, or executing on the host.
 
+Workload image requirements found while qualifying real sessions:
+
+- `git` must be installed while branch protection is enabled, which is the
+  default. Without it the guest supervisor stops with `Git is unavailable in
+  the guest`.
+- The launched program must be a regular file. A symlink such as
+  `/usr/local/bin/python3` in the official Python images is refused with
+  `Symbolic link loop`; launch the real path or replace the link in the image.
+- `ALL_PROXY` points at the guest SOCKS gateway when egress is enforced. The
+  Anthropic and OpenAI Python SDKs refuse to start without SOCKS support, so
+  add `socksio` to the image.
+
 ### Relay
 
 The trusted guest supervisor listens on `127.0.0.1:15084`; when egress is
@@ -326,7 +338,8 @@ lifetime. Every request is checked for:
   and not below the minimum.
 
 An unreadable or unverifiable profile denies with `authority_unavailable`. The
-host renews leases at a third of the lease length. When a grant's renewal
+host renews leases at a third of the lease length, starting when the grants are
+issued, so a slow image pull or VM boot does not let them lapse. When a grant's renewal
 fails, new requests for that service are denied and its in-flight streams get
 `revocation_grace_seconds` to finish before they are cancelled and the agent
 sees the stream end with `grant_lapsed`. Streams of other services are not
