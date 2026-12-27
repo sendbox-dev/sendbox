@@ -457,7 +457,8 @@ lifted until the session ends or the exception's original expiry stops it.
 ## Live qualification
 
 Checked on 2026-12-27 with the guest built from the same source as the host.
-Provider keys were invalid on purpose, so the providers answered `401`.
+The Anthropic requests used a real key. The OpenAI key was invalid on purpose,
+so OpenAI answered `401`.
 
 | Component | Version |
 |---|---|
@@ -471,7 +472,8 @@ Both runtimes gave the same result for every check:
 
 | Check | Result |
 |---|---|
-| Request to each provider through the relay | Reached the provider, `401` |
+| Anthropic request through the relay, normal and streamed | Succeeded |
+| OpenAI request through the relay, normal and streamed | Reached the provider, `401` |
 | Direct egress to the provider hosts | Blocked through the proxy, by DNS and by raw IP |
 | Forbidden path, forbidden method | `path_not_granted`, `method_not_granted` |
 | Minimum revision raised mid-session | `authority_unavailable` |
@@ -482,6 +484,7 @@ Both runtimes gave the same result for every check:
 | Exception expired mid-session | Session stopped, `governance.exception.expired` in the session audit |
 | Session after the exception expired | Domain blocked again |
 | Cancellation | Grants revoked as `session_cancelled` |
+| Anthropic stream cancelled in flight | `aborted_uncertain` in the session audit |
 | Search for the key values | None in session state, workspace, logs, container state or the fleet database |
 
 How the fleet audit shows denials:
@@ -493,9 +496,10 @@ How the fleet audit shows denials:
   the fleet denied a request sent straight to it, as `expired`.
 - An unreachable fleet cannot record its own absence. Only the session audit
   shows that denial.
+- The fleet records a stream cancelled in flight as a `request.outcome` of
+  `unknown`. This was checked on Apple.
 
-Not yet qualified: successful and streamed provider responses, and a stream
-cancelled in flight.
+Not yet qualified: successful and streamed OpenAI responses.
 
 ## Trust boundaries and residual risks
 
