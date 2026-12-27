@@ -454,6 +454,39 @@ brokered requests and lease renewals with `stale_policy`. Revocation does not
 reach into the VM's egress rules: a revoked exception's lifted denial stays
 lifted until the session ends or the exception's original expiry stops it.
 
+## Live qualification
+
+Checked on 2026-12-27 with the guest built from the same source as the host.
+Provider keys were invalid on purpose, so the providers answered `401`.
+
+| Component | Version |
+|---|---|
+| Kata Containers (Go runtime, QEMU) | 4.5.0 |
+| containerd / nerdctl | 2.4.4 / 2.4.5 |
+| Host | Ubuntu 26.04 arm64, nested KVM on Apple silicon |
+| Clients | Anthropic and OpenAI Python SDKs on Python 3.13 |
+
+| Check on Kata | Result |
+|---|---|
+| Request to each provider through the relay | Reached the provider, `401` |
+| Direct egress to the provider hosts | Blocked through the proxy, by DNS and by raw IP |
+| Forbidden path, forbidden method | `path_not_granted`, `method_not_granted` |
+| Minimum revision raised mid-session | `authority_unavailable` |
+| Grant revoked in the fleet mid-session | `revoked` in the session and fleet audit |
+| Fleet unreachable mid-session | `authority_unavailable`, outcome reports recorded as failed |
+| Fleet unreachable at admission | Run refused with exit code `6`; no session starts |
+| Approved exception | Lifted domain reachable, provider hosts still blocked |
+| Exception expired mid-session | Session stopped, `governance.exception.expired` in the session audit |
+| Session after the exception expired | Domain blocked again |
+| Cancellation | Grants revoked as `session_cancelled`, workspace rolled back |
+| Search for the key values | None in session state, workspace, logs, container state or the fleet database |
+
+An expired exception ends the session on the fleet as `cancelled`. The fleet
+audit has no separate denial record for it.
+
+Not yet qualified: the Apple runtime, successful and streamed provider
+responses, and a stream cancelled in flight.
+
 ## Trust boundaries and residual risks
 
 - The local user who owns the host secret store can still read their own
