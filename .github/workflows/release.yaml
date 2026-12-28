@@ -223,8 +223,7 @@ jobs:
             --numeric-owner \
             -czf "dist/${staging}.tar.gz" \
             -C dist "$staging"
-          sha256sum "dist/${staging}.tar.gz" \
-            >"dist/${staging}.tar.gz.sha256"
+          (cd dist && sha256sum "${staging}.tar.gz" >"${staging}.tar.gz.sha256")
 
       - name: Remove release signing key
         if: always()
