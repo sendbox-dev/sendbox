@@ -39,13 +39,11 @@ fn run_with_home(arguments: &[&str], home: &std::path::Path) -> Output {
 
 #[test]
 fn prints_version() {
+    let expected = "sendbox 0.2.10\n";
     let output = run(&["--version"]);
 
     assert!(output.status.success());
-    assert_eq!(
-        String::from_utf8(output.stdout).unwrap(),
-        "sendbox 0.2.10\n"
-    );
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
     assert!(output.stderr.is_empty());
 }
 
