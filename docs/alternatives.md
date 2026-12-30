@@ -26,6 +26,42 @@ claim**. Local and hosted variants can have different boundaries. Product
 capabilities change; verify the current documentation for your chosen
 deployment rather than relying on a product name alone.
 
+## Evaluated runtimes: Unkernel and go-linux
+
+**Decision (December 30, 2026): not integrated as SendBox runtimes.** This is a
+source and documentation review; neither project was run or benchmarked here.
+
+- **[Unkernel](https://github.com/pithings/unkernel)** compiles a real Linux
+  kernel to WebAssembly and runs unmodified Linux programs on an emulated CPU.
+  It needs no KVM or root.
+  [unkernel-rs](https://github.com/NJannasch/unkernel-rs) is a third-party Rust
+  host for it, built on Wasmtime.
+- **[go-linux](https://github.com/goccy/go-linux)** translates the Unkernel
+  kernel to Go and runs it inside a Go process, so both share the kernel
+  limits below.
+
+| Concern | Finding at the reviewed revisions |
+|---|---|
+| **Egress enforcement** | SendBox's mandatory guest rules use an nftables `inet` table and `socket cgroupv2` matches. Unkernel's kernel configuration disables IPv6, which `NF_TABLES_INET` depends on, and does not enable `NFT_SOCKET`. |
+| **Syscall tracing** | `BPF_SYSCALL` is disabled, so SendBox's optional eBPF observation cannot load. |
+| **Performance** | Boot is fast, but guest programs run on an emulated CPU. Unkernel reports about 2.3 seconds for `npm --version` and 2.5 seconds for `claude --help` on repeat runs. |
+| **Isolation** | The boundary is a WebAssembly runtime or a Go process, not hardware virtualization. unkernel-rs documents that it does not mitigate CPU side channels between tenants. |
+| **Maturity** | All three repositories were created in November 2026. |
+| **Licensing** | go-linux binaries contain GPL-2.0-only kernel code. Distributing one with Apache-2.0 SendBox needs a license review. |
+
+The plausible future use is small, one-shot untrusted jobs on hosts without
+hardware virtualization. That would need to be an explicit opt-in, never an
+`auto` selection, and clearly labeled as not VM isolation.
+
+Revisit the decision when all of these hold:
+
+1. The upstream kernel enables IPv6, `NF_TABLES_INET`, and `NFT_SOCKET`, or
+   SendBox gains an equivalent reviewed egress control outside the guest.
+2. Measured dependency installs and test suites run within roughly three times
+   native speed. This is a SendBox planning threshold, not an upstream target.
+3. An independent security review covers the emulator, JIT, and host interface.
+4. Users need SendBox on hosts without hardware virtualization.
+
 ## Distinctive SendBox built-ins
 
 These two workflows distinguish SendBox's integrated CLI stack in the reviewed
@@ -95,7 +131,8 @@ argv. See [security expectations](../README.md#limitations-and-security-expectat
 
 ## Sources
 
-The comparison was reviewed against these official sources on October 29, 2026.
+The comparison was reviewed against these official sources on October 29, 2026,
+except Unkernel and go-linux, which were reviewed on December 30, 2026.
 It is a documentation review, not a head-to-head benchmark or an exhaustive
 audit of every deployment and integration:
 
@@ -118,6 +155,15 @@ audit of every deployment and integration:
 - [Daytona sandbox classes and lifecycle](https://www.daytona.io/docs/en/sandboxes/).
 - [microsandbox README at the reviewed revision](https://github.com/superradcompany/microsandbox/blob/8ff916f38a628390fff21e26339495272f20d782/README.md),
   including CLI/SDK use, platform requirements, snapshots, and beta status.
+- Unkernel at the reviewed revision:
+  [README](https://github.com/pithings/unkernel/blob/bf639bc9dbcbc969fbcbcb570711604f8c611365/README.md),
+  [kernel configuration notes](https://github.com/pithings/unkernel/blob/bf639bc9dbcbc969fbcbcb570711604f8c611365/.agents/kernel/config.md),
+  [kernel defconfig patch](https://github.com/pithings/unkernel/blob/bf639bc9dbcbc969fbcbcb570711604f8c611365/kernel/patches/linux/wasm-add-kw_defconfig.patch),
+  and [workload timings](https://github.com/pithings/unkernel/blob/bf639bc9dbcbc969fbcbcb570711604f8c611365/.agents/a64/performance.md);
+  [unkernel-rs security policy](https://github.com/NJannasch/unkernel-rs/blob/670b58ebc480493fc7220d8bf4d04f59c9ba0ff6/SECURITY.md);
+  and Linux's [nftables Kconfig](https://github.com/torvalds/linux/blob/master/net/netfilter/Kconfig).
+- [go-linux README at the reviewed revision](https://github.com/goccy/go-linux/blob/ab9d964d499db5b80bd94c258f3cd13611910639/README.md),
+  including its speed and license sections.
 - [Dev Container Specification overview](https://containers.dev/overview).
 - SendBox's [runtime security model](security-model.md),
   [package delivery pipeline](package-supply-chain.md), and
