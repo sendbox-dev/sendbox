@@ -60,7 +60,7 @@ provenance before trusting it.
 
 ## Homebrew
 
-The existing [mbianchidev/tap](https://github.com/mbianchidev/homebrew-tap)
+The existing [synctune-io/tap](https://github.com/synctune-io/homebrew-tap)
 uses a **formula**, not a GUI cask.
 
 Before installing, check the [dependency security status](#dependency-security-status).
@@ -103,10 +103,15 @@ passes signature/digest verification or the historical TLS version floor.
 Install with:
 
 ```bash
-brew install mbianchidev/tap/sendbox
+brew install synctune-io/tap/sendbox
 sendbox --version
 sendbox --help
 ```
+
+Installed it from `mbianchidev/tap`? That tap is closing, and then
+`brew install mbianchidev/tap/sendbox` only says that no formula is available.
+[Move to the new tap](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew refuses to load the formula.
 
 It reuses verified published host archives for macOS arm64, Linux x86_64, and
 Linux aarch64. There is no frontend build, background service, or automatic
@@ -116,7 +121,7 @@ the Kata/KVM runtime described above.
 
 The binary is linked into Homebrew's `bin`; the complete release payload,
 including `setup.sh`, configuration examples, and signed guest assets, lives
-under `$(brew --prefix mbianchidev/tap/sendbox)/libexec`.
+under `$(brew --prefix synctune-io/tap/sendbox)/libexec`.
 
 ### Stage the guest bundle
 
@@ -129,8 +134,8 @@ Before trusting the embedded guest key, independently verify the original
 archive's provenance:
 
 ```bash
-brew fetch --formula mbianchidev/tap/sendbox
-gh attestation verify "$(brew --cache --formula mbianchidev/tap/sendbox)" \
+brew fetch --formula synctune-io/tap/sendbox
+gh attestation verify "$(brew --cache --formula synctune-io/tap/sendbox)" \
   --repo sendbox-dev/sendbox \
   --signer-workflow sendbox-dev/sendbox/.github/workflows/release.yaml
 ```
@@ -147,7 +152,7 @@ Stop if the destination already exists and inspect it instead of overwriting
 an existing runtime installation:
 
 ```bash
-prefix="$(brew --prefix mbianchidev/tap/sendbox)"
+prefix="$(brew --prefix synctune-io/tap/sendbox)"
 version="$(sendbox --version | awk '{print $2}')"
 case "$(uname -m)" in
   arm64|aarch64) architecture=aarch64 ;;
@@ -178,8 +183,8 @@ using the [Apple](apple-runtime.md) or [Kata](kata-containers.md) guide.
 
 ```bash
 brew update
-brew upgrade mbianchidev/tap/sendbox
-brew uninstall mbianchidev/tap/sendbox
+brew upgrade synctune-io/tap/sendbox
+brew uninstall synctune-io/tap/sendbox
 ```
 
 After upgrading, verify and stage the new version's guest bundle before using
@@ -334,7 +339,7 @@ and retry registration each have a ten-minute timeout.
 ### Stable Homebrew updates
 
 Homebrew updates are owned by
-[mbianchidev/homebrew-tap](https://github.com/mbianchidev/homebrew-tap), not the
+[synctune-io/homebrew-tap](https://github.com/synctune-io/homebrew-tap), not the
 SendBox Release workflow. SendBox continues to publish its host archives,
 signed guest bundles, adjacent SHA-256 files, and tag-bound release-workflow
 attestations. It does not push tap branches or create tap PRs, and requires no
