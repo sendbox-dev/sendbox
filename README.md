@@ -88,7 +88,7 @@ host/guest release artifacts are still required. See the
 Install the CLI from the existing Homebrew tap:
 
 ```bash
-brew install mbianchidev/tap/sendbox
+brew install synctune-io/tap/sendbox
 ```
 
 The formula supports macOS on Apple silicon and Linux on x86_64/aarch64. Follow

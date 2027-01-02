@@ -526,10 +526,10 @@ jobs:
             Homebrew users can install the CLI with:
 
             ```bash
-            brew install mbianchidev/tap/sendbox
+            brew install synctune-io/tap/sendbox
             ```
 
-            Stable formula updates are owned by mbianchidev/homebrew-tap.
+            Stable formula updates are owned by synctune-io/homebrew-tap.
             Its central automation is pending review and activation. Once
             enabled, it verifies published artifacts and auto-merges eligible
             release-only updates after native tap CI and review guards pass,
