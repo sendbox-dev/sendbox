@@ -108,6 +108,11 @@ sendbox --version
 sendbox --help
 ```
 
+Installed it from `mbianchidev/tap`? That tap is closing, and then
+`brew install mbianchidev/tap/sendbox` only says that no formula is available.
+[Move to the new tap](https://github.com/synctune-io/homebrew-tap/blob/main/docs/migrating-from-mbianchidev-tap.md),
+and don't skip the `brew trust` step: without it, Homebrew refuses to load the formula.
+
 It reuses verified published host archives for macOS arm64, Linux x86_64, and
 Linux aarch64. There is no frontend build, background service, or automatic
 runtime installation. Intel Macs are not supported. The Apple runtime still
